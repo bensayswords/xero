@@ -6,17 +6,53 @@ const XERO_AUTH_URL = 'https://identity.xero.com/connect/token';
 const XERO_CONNECTIONS_URL = 'https://api.xero.com/connections';
 
 /**
- * Refresh the access token using the refresh token
+ * Get a token via client credentials (M2M / machine-to-machine, no browser required)
  */
-async function refreshAccessToken() {
+export async function getClientCredentialsToken() {
   const clientId = getConfig('clientId');
   const clientSecret = getConfig('clientSecret');
+
+  if (!clientId || !clientSecret) {
+    throw new Error('Client ID and secret not configured. Run: xero config set --client-id <id> --client-secret <secret>');
+  }
+
+  const credentials = Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
+
+  try {
+    const response = await axios.post(XERO_AUTH_URL, new URLSearchParams({
+      grant_type: 'client_credentials',
+      scope: 'accounting.transactions accounting.contacts.read accounting.contacts accounting.settings'
+    }), {
+      headers: {
+        'Authorization': `Basic ${credentials}`,
+        'Content-Type': 'application/x-www-form-urlencoded'
+      }
+    });
+
+    const { access_token, expires_in } = response.data;
+    setConfig('accessToken', access_token);
+    setConfig('tokenExpiry', Date.now() + (expires_in * 1000));
+    return access_token;
+  } catch (error) {
+    const msg = error.response?.data?.error_description || error.message;
+    throw new Error(`Client credentials auth failed: ${msg}`);
+  }
+}
+
+/**
+ * Refresh the access token using the refresh token,
+ * or fall back to client credentials if no refresh token is stored.
+ */
+async function refreshAccessToken() {
   const refreshToken = getConfig('refreshToken');
 
   if (!refreshToken) {
-    throw new Error('No refresh token available. Please run: xero auth login');
+    // No refresh token — use client credentials (M2M) flow
+    return await getClientCredentialsToken();
   }
 
+  const clientId = getConfig('clientId');
+  const clientSecret = getConfig('clientSecret');
   const credentials = Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
 
   try {

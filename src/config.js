@@ -30,8 +30,18 @@ const config = new Conf({
   }
 });
 
+const ENV_MAP = {
+  clientId: 'XERO_CLIENT_ID',
+  clientSecret: 'XERO_CLIENT_SECRET',
+  tenantId: 'XERO_TENANT_ID'
+};
+
 export function getConfig(key) {
-  return config.get(key);
+  const stored = config.get(key);
+  if (stored) return stored;
+  // Fall back to environment variable if available
+  const envKey = ENV_MAP[key];
+  return envKey ? (process.env[envKey] || stored) : stored;
 }
 
 export function setConfig(key, value) {
@@ -47,8 +57,8 @@ export function clearConfig() {
 }
 
 export function isConfigured() {
-  const clientId = config.get('clientId');
-  const clientSecret = config.get('clientSecret');
+  const clientId = getConfig('clientId');
+  const clientSecret = getConfig('clientSecret');
   return !!(clientId && clientSecret);
 }
 

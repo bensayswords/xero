@@ -5,6 +5,7 @@ import { createServer } from 'http';
 import { getConfig, setConfig, isConfigured } from './config.js';
 import {
   exchangeCodeForTokens,
+  getClientCredentialsToken,
   getConnections,
   listInvoices,
   getInvoice,
@@ -254,6 +255,39 @@ authCmd
       server.listen(port, () => {});
       server.on('error', reject);
     });
+  });
+
+authCmd
+  .command('client-credentials')
+  .description('Authenticate using client credentials (M2M — no browser required)')
+  .action(async () => {
+    if (!isConfigured()) {
+      printError('Please configure your credentials first:');
+      console.log(chalk.cyan('  xero config set --client-id <id> --client-secret <secret>'));
+      console.log(chalk.dim('  (or set XERO_CLIENT_ID / XERO_CLIENT_SECRET env vars)'));
+      process.exit(1);
+    }
+
+    const spinner = ora('Getting token via client credentials...').start();
+    try {
+      await getClientCredentialsToken();
+      spinner.succeed('Token obtained (valid 30 min, auto-refreshes)');
+      printSuccess('Authenticated with Xero via client credentials');
+
+      // Auto-set tenant ID from env var if not already stored
+      const tenantId = getConfig('tenantId');
+      if (tenantId) {
+        printSuccess(`Tenant ID: ${chalk.bold(tenantId)}`);
+      } else {
+        console.log(chalk.yellow('\nNo tenant ID set. Run:'));
+        console.log(chalk.cyan('  xero config set --tenant-id <id>'));
+        console.log(chalk.dim('  (or set XERO_TENANT_ID env var)'));
+      }
+    } catch (err) {
+      spinner.fail('Authentication failed');
+      printError(err.message);
+      process.exit(1);
+    }
   });
 
 authCmd
